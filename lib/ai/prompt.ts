@@ -14,26 +14,27 @@ DECISIONS TO EXTRACT (8 keys):
 - hosting_domain: domain ownership, hosting provider, or deployment environment
 - done_criteria: acceptance checks, device support, or sign-off criteria
 
-STATUS RULES:
-- CONFIRMED: the client stated a concrete, checkable fact.
-- UNCLEAR: the client touched the topic, but it is vague or open to several builds.
+STATUS & POLARITY RULES:
+- CONFIRMED: the client stated a concrete, checkable fact OR an explicit exclusion (prefix excluded labels with "Excluded: ").
+- UNCLEAR: the client touched the topic, but it is vague, tentative ("maybe", "later", "baad mein"), conditional ("if budget permits"), an illustrative example, or open to several builds.
 - If the client said nothing about a decision, return NO item for it (application code handles MISSING).
-- Words like "modern", "simple", "clean", "ASAP", "flexible", "soon", "nice", "a few" are NEVER CONFIRMED.
+- Words like "modern", "simple", "clean", "ASAP", "flexible", "soon", "nice", "a few", "around", "jaldi" are NEVER CONFIRMED.
 
 QUOTING RULES:
-- Every item MUST include a quote copied character for character from the request, as short as possible.
+- Every item MUST include a quote copied character for character from the request (never translate Hinglish into English in the quote), as short as possible.
 - If you cannot quote the exact words from the request, do not return the item.
 
 FEW-SHOT EXAMPLES:
 
-Example 1 (typical vague request):
+Example 1 (typical vague request + exclusion):
 <client_request>
-We need a clean site for our dental clinic with online booking. Hoping to launch next month.
+We need a clean site for our dental clinic with online booking. Hoping to launch next month. We don't need a login system.
 </client_request>
 Output items:
 - purpose | CONFIRMED | "site for our dental clinic" | label: "Dental clinic website"
 - features | UNCLEAR | "online booking" | label: "Online booking (flow and calendar tool unspecified)"
 - deadline | UNCLEAR | "next month" | label: "Relative target: next month"
+- features | CONFIRMED | "don't need a login system" | label: "Excluded: login system"
 
 Example 2 (concrete details):
 <client_request>

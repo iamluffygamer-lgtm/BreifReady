@@ -32,6 +32,10 @@ function tagReplyItem(item: Item): Item {
   };
 }
 
+/**
+ * Legacy-compatible reply review merger (used by unit tests and simple review callers).
+ * The full BriefReady 2.0 workspace uses `reconcileRequirementsWithReply` in lib/versions.ts.
+ */
 export function mergeReviewsWithReply(
   originalReview: Review,
   replyReview: Review,
@@ -40,7 +44,6 @@ export function mergeReviewsWithReply(
   const conflicts: ReplyConflict[] = [];
   const resolvedDecisions: DecisionKey[] = [];
 
-  // Preserve any 'other' items from original
   for (const item of originalReview.items) {
     if (item.decision === 'other') {
       mergedItems.push(item);
@@ -56,7 +59,6 @@ export function mergeReviewsWithReply(
     );
 
     if (origStatus === 'CONFIRMED') {
-      // Never silently overwrite a CONFIRMED decision. Surface contradiction as conflict.
       mergedItems.push(...origGroup);
       const existingConfirmed = origGroup.find((i) => i.status === 'CONFIRMED');
       const contradictingReply = replyEvidence.find(
@@ -75,7 +77,6 @@ export function mergeReviewsWithReply(
       continue;
     }
 
-    // Current decision is UNCLEAR or MISSING
     if (replyStatus === 'CONFIRMED' && replyEvidence.length > 0) {
       mergedItems.push(...replyEvidence.map(tagReplyItem));
       resolvedDecisions.push(key);
@@ -88,7 +89,6 @@ export function mergeReviewsWithReply(
     }
 
     if (origStatus === 'UNCLEAR' && replyEvidence.length > 0) {
-      // Keep original unclear items plus any new non-overlapping unclear evidence from reply
       const combined = [...origGroup];
       for (const candidate of replyEvidence) {
         if (!combined.some((existing) => quotesMatch(existing.quote, candidate.quote))) {

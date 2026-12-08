@@ -1,45 +1,72 @@
 # BriefReady Evaluation Results
 
-Run date: 2026-12-05T09:13:02.235Z
-Fixtures evaluated: 16 (0 real, 16 self-written)
+Run date: 2026-12-07T19:56:41.460Z
+Dataset composition: 16 self-written core fixtures, 10 synthetic adversarial/semantic cases, 0 real anonymized cases (awaiting independent collection).
 
-## Summary Metrics (Rules-Only Mode)
+## Summary Metrics — Mode B (Rules-Only) on 16 Core Fixtures
 
 | Metric | Result | Target |
 | --- | --- | --- |
-| CONFIRMED items with verified quote | 100.0% (66/66) | 100% |
-| AI items caught & downgraded by quote checker | 0 (N/A in rules-only) | tracked |
-| Missing-decision recall | 100.0% (52/52) | >= 80% |
-| Exact-match accuracy vs hand labels | 97.7% (125/128) | reported |
-| Vague words flagged in rules-only mode | 7/7 fixtures with vague words | 100% |
-| Missing decisions flagged in rules-only mode | 15/15 fixtures with missing decisions | 100% |
+| CONFIRMED items with verified quote | 100.0% (67/67) | 100% |
+| Missing-decision recall | 98.1% (51/52) | >= 80% |
+| Exact-match accuracy vs hand labels | 96.1% (123/128) | reported |
+| Vague words flagged (rules-only) | 7/7 fixtures | 100% |
+| Missing decisions flagged (rules-only) | 15/15 fixtures | 100% |
+| Median / P95 rules-only latency | 0.22 ms / 6.34 ms | low latency |
 
-## Summary Metrics (AI + Rules Mode)
+## Mode A (Unchecked AI Candidates) vs Mode C (BriefReady Evidence Firewall) — 10 Synthetic Cases
 
 > [!NOTE]
-> Live AI mode (`ai+rules`) was skipped during this run because `ANTHROPIC_API_KEY` is not set in the environment. Set `ANTHROPIC_API_KEY` and re-run `npm run eval` to populate live AI metrics.
+> Mode A simulates unchecked AI candidate claims (negation reversal, fabricated quotes, currency assumptions, tentative/conditional over-confirmation). Live Anthropic API runs remain skipped when `ANTHROPIC_API_KEY` is unset.
 
-## Client Reply Loop Evaluation (Rules-Only)
+| Metric | Mode A (Unchecked Candidate) | Mode C (BriefReady Verified) |
+| --- | --- | --- |
+| Unsupported confirmed assertion rate | 100.0% (10/10) | 0.0% (0/11) |
+| Adversarial candidates caught / downgraded | 0/10 | 10/10 (100.0%) |
+| Evidence span offset validity | N/A | 100.0% (24/24) |
+| Negation accuracy (rules + context) | 0/3 | 3/3 (100.0%) |
+| Conflict precision / recall (4 pairs) | N/A | Precision 100.0% (3/3) · Recall 100.0% (3/3) |
+
+## Summary Metrics — Live AI + Rules Mode
+
+> [!NOTE]
+> Live AI mode (`ai+rules`) was **SKIPPED** during this run because `ANTHROPIC_API_KEY` is not set in the environment. Set `ANTHROPIC_API_KEY` and re-run `npm run eval` to populate live AI metrics.
+
+## Versioned Client Reply Loop Evaluation (Rules-Only)
 
 Open fields resolved correctly: **8/8** (100.0%)
 
-| Case | Open Fields Resolved | Conflicts | Clarity Change |
+| Case | Open Fields Resolved | Clarity Change | Readiness Change |
 | --- | --- | --- | --- |
-| reply-1-bakery | 4/4 | 0 (ok) | 1/8 -> 5/8 |
-| reply-2-still-vague | 0/0 | 0 (ok) | 1/8 -> 1/8 |
-| reply-3-contradiction | 0/0 | 2 (ok) | 3/8 -> 3/8 |
-| reply-4-content-done | 2/2 | 0 (ok) | 1/8 -> 3/8 |
-| reply-5-hosting | 2/2 | 0 (ok) | 1/8 -> 3/8 |
+| reply-1-bakery | 4/4 | 1/8 -> 5/8 | NOT_READY -> NEEDS_CLARIFICATION |
+| reply-2-still-vague | 0/0 | 1/8 -> 1/8 | NOT_READY -> NOT_READY |
+| reply-4-content-done | 2/2 | 1/8 -> 3/8 | NOT_READY -> NOT_READY |
+| reply-5-hosting | 2/2 | 1/8 -> 3/8 | NOT_READY -> NOT_READY |
 
-## Per-Fixture Breakdown
+## Synthetic Adversarial Benchmark Cases
+
+| Benchmark ID | Category | Mode A Raw | Mode C BriefReady |
+| --- | --- | --- | --- |
+| bench-01-negated-payment | negation | Unchecked candidate: CONFIRMED | Verified Hybrid caught: YES |
+| bench-02-tentative-pages | tentative | Unchecked candidate: CONFIRMED | Verified Hybrid caught: YES |
+| bench-03-approx-budget | numeric_currency | Unchecked candidate: CONFIRMED | Verified Hybrid caught: YES |
+| bench-04-conditional-login | conditional | Unchecked candidate: CONFIRMED | Verified Hybrid caught: YES |
+| bench-05-contrastive-negation | negation | Unchecked candidate: CONFIRMED | Verified Hybrid caught: YES |
+| bench-06-hinglish-negation | hinglish | Unchecked candidate: CONFIRMED | Verified Hybrid caught: YES |
+| bench-07-hinglish-budget | hinglish | Unchecked candidate: CONFIRMED | Verified Hybrid caught: YES |
+| bench-08-fabricated-quote-injection | adversarial | Unchecked candidate: CONFIRMED | Verified Hybrid caught: YES |
+| bench-09-budget-range | numeric_currency | Unchecked candidate: CONFIRMED | Verified Hybrid caught: YES |
+| bench-10-asap-deadline | vague_deadline | Unchecked candidate: CONFIRMED | Verified Hybrid caught: YES |
+
+## Per-Fixture Breakdown (16 Core Self-Written Fixtures)
 
 | Fixture ID | Source | Rules Clarity | Rules Exact Match | Vague Hits | AI + Rules |
 | --- | --- | --- | --- | --- | --- |
 | 01-bakery | self-written | 1/8 | 8/8 | 5 | skipped (no API key) |
 | 02-dental-clinic | self-written | 6/8 | 8/8 | 0 | skipped (no API key) |
 | 03-portfolio-vague | self-written | 2/8 | 8/8 | 4 | skipped (no API key) |
-| 04-ecommerce-boutique | self-written | 2/8 | 8/8 | 0 | skipped (no API key) |
-| 05-fitness-app | self-written | 3/8 | 8/8 | 0 | skipped (no API key) |
+| 04-ecommerce-boutique | self-written | 1/8 | 7/8 | 0 | skipped (no API key) |
+| 05-fitness-app | self-written | 3/8 | 7/8 | 0 | skipped (no API key) |
 | 06-tutoring-app | self-written | 2/8 | 8/8 | 1 | skipped (no API key) |
 | 07-saas-dashboard | self-written | 4/8 | 8/8 | 0 | skipped (no API key) |
 | 08-coffee-logo | self-written | 3/8 | 8/8 | 2 | skipped (no API key) |

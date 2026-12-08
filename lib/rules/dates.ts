@@ -3,6 +3,7 @@ export type DeadlineKind = 'date' | 'relative' | 'none';
 export type DeadlineMatch = {
   kind: DeadlineKind;
   quote: string | null;
+  isRelativeWeekday?: boolean;
 };
 
 const MONTH_PATTERN =
@@ -11,12 +12,12 @@ const MONTH_PATTERN =
 const CONCRETE_DATE_PATTERNS: readonly RegExp[] = [
   // ISO date: 2026-04-15
   /\b\d{4}-\d{1,2}-\d{1,2}\b/i,
-  // Day Month [Year]: 15 March, 15th of March 2026
+  // Day Month [Year]: 15 March, 20 December 2026, 15th of March 2026
   new RegExp(
     `\\b(?:by\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_PATTERN}(?:,?\\s+\\d{4})?\\b`,
     'i',
   ),
-  // Month Day [Year]: March 15, March 15th, 2026
+  // Month Day [Year]: March 15, December 20, 2026
   new RegExp(
     `\\b(?:by\\s+)?${MONTH_PATTERN}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?\\b`,
     'i',
@@ -37,7 +38,7 @@ const RELATIVE_DEADLINE_PATTERNS: readonly RegExp[] = [
 ];
 
 const NON_DATE_PATTERNS: readonly RegExp[] = [
-  /\b(?:asap|soon|urgent|urgently|no\s+rush|whenever|right\s+away|immediately|at\s+the\s+earliest)\b/i,
+  /\b(?:asap|soon|urgent|urgently|no\s+rush|whenever|right\s+away|immediately|at\s+the\s+earliest|jaldi)\b/i,
 ];
 
 export function extractDeadlineMatch(request: string): DeadlineMatch {
@@ -48,7 +49,10 @@ export function extractDeadlineMatch(request: string): DeadlineMatch {
   for (const pattern of CONCRETE_DATE_PATTERNS) {
     const match = pattern.exec(request);
     if (match) {
-      return { kind: 'date', quote: match[0] };
+      const isWeekday = /\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(
+        match[0],
+      );
+      return { kind: 'date', quote: match[0], isRelativeWeekday: isWeekday };
     }
   }
 

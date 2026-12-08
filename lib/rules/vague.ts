@@ -18,6 +18,7 @@ export const VAGUE_WORDS: readonly string[] = [
   'etc',
   'whenever',
   'flexible budget',
+  'jaldi',
 ] as const;
 
 const SORTED_VAGUE_WORDS = [...VAGUE_WORDS].sort((a, b) => b.length - a.length);

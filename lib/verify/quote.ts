@@ -1,4 +1,4 @@
-import type { Item } from '../types';
+import type { EvidenceSpan, Item } from '../types';
 
 export function norm(s: string): string {
   return s
@@ -20,23 +20,7 @@ export function quoteFound(request: string, quote: string | null | undefined): b
   return norm(request).includes(nQuote);
 }
 
-/**
- * Maps a normalized quote match back to [start, end) character indices in the
- * original un-normalized request text so UI highlighting works across
- * curly quotes, casing, and collapsed whitespace.
- */
-export function findQuoteRange(
-  request: string,
-  quote: string | null | undefined,
-): { start: number; end: number } | null {
-  if (!request || !quote) {
-    return null;
-  }
-  const nQuote = norm(quote);
-  if (!nQuote) {
-    return null;
-  }
-
+function buildNormalizedIndexMap(request: string): { normChars: string; indexMap: number[] } {
   let normChars = '';
   const indexMap: number[] = [];
   let inSpace = false;
@@ -65,18 +49,86 @@ export function findQuoteRange(
     indexMap.pop();
   }
 
-  const matchIdx = normChars.indexOf(nQuote);
-  if (matchIdx === -1) {
-    return null;
+  return { normChars, indexMap };
+}
+
+/**
+ * Finds all occurrences of a normalized quote inside the original request,
+ * returning exact [start, end) character offsets in the un-normalized source.
+ */
+export function findAllQuoteRanges(
+  request: string,
+  quote: string | null | undefined,
+): Array<{ start: number; end: number }> {
+  if (!request || !quote) {
+    return [];
+  }
+  const nQuote = norm(quote);
+  if (!nQuote) {
+    return [];
   }
 
-  const start = indexMap[matchIdx];
-  const lastOrig = indexMap[matchIdx + nQuote.length - 1];
-  if (start === undefined || lastOrig === undefined) {
-    return null;
+  const { normChars, indexMap } = buildNormalizedIndexMap(request);
+  const ranges: Array<{ start: number; end: number }> = [];
+  let searchFrom = 0;
+
+  while (searchFrom <= normChars.length - nQuote.length) {
+    const matchIdx = normChars.indexOf(nQuote, searchFrom);
+    if (matchIdx === -1) break;
+
+    const start = indexMap[matchIdx];
+    const lastOrig = indexMap[matchIdx + nQuote.length - 1];
+    if (start !== undefined && lastOrig !== undefined) {
+      ranges.push({ start, end: lastOrig + 1 });
+    }
+    searchFrom = matchIdx + nQuote.length;
   }
 
-  return { start, end: lastOrig + 1 };
+  return ranges;
+}
+
+/**
+ * Maps a normalized quote match back to [start, end) character indices in the
+ * original un-normalized request text.
+ */
+export function findQuoteRange(
+  request: string,
+  quote: string | null | undefined,
+): { start: number; end: number } | null {
+  const ranges = findAllQuoteRanges(request, quote);
+  return ranges[0] ?? null;
+}
+
+/**
+ * Locates an EvidenceSpan in a specific SourceMessage, preserving the exact
+ * original substring from messageText (never normalized or translated).
+ */
+export function locateEvidenceSpan(
+  messageId: string,
+  messageText: string,
+  quote: string | null | undefined,
+): EvidenceSpan | null {
+  const range = findQuoteRange(messageText, quote);
+  if (!range) return null;
+  return {
+    messageId,
+    quote: messageText.slice(range.start, range.end),
+    start: range.start,
+    end: range.end,
+  };
+}
+
+export function locateAllEvidenceSpans(
+  messageId: string,
+  messageText: string,
+  quote: string | null | undefined,
+): EvidenceSpan[] {
+  return findAllQuoteRanges(messageText, quote).map((range) => ({
+    messageId,
+    quote: messageText.slice(range.start, range.end),
+    start: range.start,
+    end: range.end,
+  }));
 }
 
 export function verifyItems(request: string, items: Item[]): Item[] {

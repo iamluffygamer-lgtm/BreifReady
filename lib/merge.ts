@@ -1,95 +1,18 @@
-import { detectDecisions } from './rules/decisions';
+import { deduplicateRequirements, detectFeasibilityTensions } from './conflicts';
+import { requirementToItem, verifyCandidateToRequirement } from './evidence/verify';
+import { detectRequirements } from './rules/decisions';
 import { buildQuestions } from './rules/questions';
-import { containsVagueWord, findVague } from './rules/vague';
+import { findVague } from './rules/vague';
 import { DECISION_KEYS } from './schema';
-import type { DecisionKey, Item, Review, Status, VagueSpan } from './types';
-import { norm, verifyItems } from './verify/quote';
-
-const STATUS_STRICTNESS: Record<Status, number> = {
-  UNCLEAR: 3,
-  CONFIRMED: 2,
-  MISSING: 1,
-};
-
-function applyVagueOverride(items: Item[]): Item[] {
-  return items.map((item) => {
-    if (item.status !== 'CONFIRMED' || !item.quote) {
-      return item;
-    }
-    const vagueHit = containsVagueWord(item.quote);
-    if (!vagueHit) {
-      return item;
-    }
-    return {
-      ...item,
-      status: 'UNCLEAR',
-      note: item.note
-        ? `${item.note}; contains vague word "${vagueHit}"`
-        : `Contains vague word "${vagueHit}"`,
-    };
-  });
-}
-
-function quotesOverlap(a: string | null, b: string | null): boolean {
-  if (!a || !b) {
-    return false;
-  }
-  const na = norm(a);
-  const nb = norm(b);
-  if (!na || !nb) {
-    return false;
-  }
-  return na === nb || na.includes(nb) || nb.includes(na);
-}
-
-function deduplicateItems(items: Item[]): Item[] {
-  // Drop synthetic MISSING items for any decision that has at least one real evidence item
-  const decisionsWithEvidence = new Set<DecisionKey | 'other'>();
-  for (const item of items) {
-    if (item.status !== 'MISSING') {
-      decisionsWithEvidence.add(item.decision);
-    }
-  }
-
-  const filtered = items.filter(
-    (item) => !(item.status === 'MISSING' && decisionsWithEvidence.has(item.decision)),
-  );
-
-  const deduped: Item[] = [];
-  for (const candidate of filtered) {
-    const existingIdx = deduped.findIndex(
-      (existing) =>
-        existing.decision === candidate.decision &&
-        ((existing.status === 'MISSING' && candidate.status === 'MISSING') ||
-          quotesOverlap(existing.quote, candidate.quote)),
-    );
-
-    if (existingIdx === -1) {
-      deduped.push(candidate);
-      continue;
-    }
-
-    const existing = deduped[existingIdx]!;
-    const existingRank = STATUS_STRICTNESS[existing.status];
-    const candidateRank = STATUS_STRICTNESS[candidate.status];
-
-    if (candidateRank > existingRank) {
-      deduped[existingIdx] = candidate;
-    } else if (
-      candidateRank === existingRank &&
-      candidate.source === 'ai' &&
-      existing.source === 'rules'
-    ) {
-      // Keep the cleaner AI label while preserving stricter/verified status and quote
-      deduped[existingIdx] = {
-        ...candidate,
-        note: existing.note ?? candidate.note,
-      };
-    }
-  }
-
-  return deduped;
-}
+import type {
+  DecisionKey,
+  Item,
+  Requirement,
+  RequirementConflict,
+  Review,
+  Status,
+  VagueSpan,
+} from './types';
 
 export function deriveDecisions(items: Item[]): Record<DecisionKey, Status> {
   const decisions = {} as Record<DecisionKey, Status>;
@@ -99,6 +22,25 @@ export function deriveDecisions(items: Item[]): Record<DecisionKey, Status> {
     if (group.length === 0) {
       decisions[key] = 'MISSING';
     } else if (group.some((item) => item.status === 'UNCLEAR')) {
+      decisions[key] = 'UNCLEAR';
+    } else {
+      decisions[key] = 'CONFIRMED';
+    }
+  }
+
+  return decisions;
+}
+
+export function deriveDecisionsFromRequirements(
+  requirements: Requirement[],
+): Record<DecisionKey, Status> {
+  const decisions = {} as Record<DecisionKey, Status>;
+
+  for (const key of DECISION_KEYS) {
+    const group = requirements.filter((r) => r.decisionKey === key && r.status !== 'MISSING');
+    if (group.length === 0) {
+      decisions[key] = 'MISSING';
+    } else if (group.some((r) => r.status === 'UNCLEAR')) {
       decisions[key] = 'UNCLEAR';
     } else {
       decisions[key] = 'CONFIRMED';
@@ -129,26 +71,77 @@ export function recomputeReviewFromItems(
   };
 }
 
+export type VerifiedBuildOutput = {
+  review: Review;
+  requirements: Requirement[];
+  tensions: RequirementConflict[];
+  candidateCount: number;
+  evidenceMatchedCount: number;
+  unsupportedCount: number;
+  downgradedCount: number;
+  rulesMatchedCount: number;
+};
+
+export function buildVerifiedRequirementsReview(
+  request: string,
+  aiItems: Item[] | null | undefined,
+  mode: 'ai+rules' | 'rules-only' = 'ai+rules',
+  warnings: string[] = [],
+  messageId = 'msg-1',
+): VerifiedBuildOutput {
+  const vague = findVague(request);
+  const ruleReqs = detectRequirements(request, messageId);
+  const rulesMatchedCount = ruleReqs.filter((r) => r.status !== 'MISSING').length;
+
+  const hasAi = Array.isArray(aiItems) && mode !== 'rules-only';
+  const effectiveMode: 'ai+rules' | 'rules-only' = hasAi ? 'ai+rules' : 'rules-only';
+
+  let evidenceMatchedCount = 0;
+  let unsupportedCount = 0;
+  let downgradedCount = 0;
+
+  const aiReqs: Requirement[] = hasAi
+    ? aiItems.map((raw) => {
+        const aiItem: Item = { ...raw, source: 'ai' };
+        const verified = verifyCandidateToRequirement(aiItem, {
+          messageId,
+          messageText: request,
+        });
+        if (verified.evidence.length > 0) {
+          evidenceMatchedCount += 1;
+        } else if (aiItem.status !== 'MISSING') {
+          unsupportedCount += 1;
+        }
+        if (aiItem.status === 'CONFIRMED' && verified.status !== 'CONFIRMED') {
+          downgradedCount += 1;
+        }
+        return verified;
+      })
+    : [];
+
+  const combined = [...ruleReqs, ...aiReqs];
+  const dedupedReqs = deduplicateRequirements(combined);
+  const tensions = detectFeasibilityTensions(dedupedReqs, request);
+  const items = dedupedReqs.map(requirementToItem);
+  const review = recomputeReviewFromItems(items, vague, effectiveMode, warnings);
+
+  return {
+    review,
+    requirements: dedupedReqs,
+    tensions,
+    candidateCount: hasAi ? aiItems.length : 0,
+    evidenceMatchedCount,
+    unsupportedCount,
+    downgradedCount,
+    rulesMatchedCount,
+  };
+}
+
 export function buildReview(
   request: string,
   aiItems: Item[] | null | undefined,
   mode: 'ai+rules' | 'rules-only' = 'ai+rules',
   warnings: string[] = [],
 ): Review {
-  const vague = findVague(request);
-  const ruleItems = detectDecisions(request);
-
-  const hasAi = Array.isArray(aiItems) && mode !== 'rules-only';
-  const effectiveMode: 'ai+rules' | 'rules-only' = hasAi ? 'ai+rules' : 'rules-only';
-
-  const normalizedAiItems: Item[] = hasAi
-    ? aiItems.map((item) => ({ ...item, source: 'ai' as const }))
-    : [];
-
-  const combined = [...ruleItems, ...normalizedAiItems];
-  const verified = verifyItems(request, combined);
-  const vagueChecked = applyVagueOverride(verified);
-  const finalItems = deduplicateItems(vagueChecked);
-
-  return recomputeReviewFromItems(finalItems, vague, effectiveMode, warnings);
+  return buildVerifiedRequirementsReview(request, aiItems, mode, warnings).review;
 }
